@@ -51,6 +51,25 @@
       "trueFalse": 40,
       "practiceUrl": "https://cyb-study-studio-hao-6-9.jzhou6.chatgpt.site/practice?bank=cyb125-ch11-13-15",
       "libraryUrl": "https://cyb-study-studio-hao-6-9.jzhou6.chatgpt.site/welcome#cyb125-card"
+    },
+    {
+      "id": "ccna-course-exam",
+      "title": {
+        "en": "CCNA Course Exam Questions",
+        "zh": "CCNA 考试题"
+      },
+      "description": {
+        "en": "Practice 158 original-numbered questions in eight groups. Includes exhibits, multiple-answer questions, matching and carry-over review. Progress is saved in this browser.",
+        "zh": "158 道题，保留原题号，分成 8 组。包含配图、多选、配对和错题复习。进度保存在当前浏览器。"
+      },
+      "questions": 158,
+      "units": 8,
+      "multipleChoice": 142,
+      "practiceUrl": "https://jinzhoudhao-cloud.github.io/cybersecurity/ccna/",
+      "questionLanguage": {
+        "en": "ENGLISH · CHINESE GLOSSARY",
+        "zh": "英文题目 · 中文术语"
+      }
     }
   ]
 }

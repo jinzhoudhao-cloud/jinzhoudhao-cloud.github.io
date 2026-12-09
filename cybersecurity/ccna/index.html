@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07090d">
+  <title>CCNA 考试题 | Jinzhou</title>
+  <link rel="icon" href="../../favicon.svg">
+  <link rel="stylesheet" href="../../library.css">
+  <link rel="stylesheet" href="practice.css">
+  <script type="module" src="practice.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="../"><span class="brand-star" aria-hidden="true">✳</span><span><b>JINZHOU</b><small>ONLINE RESOURCE LIBRARY</small></span></a>
+    <a class="exam-back" href="../">All exams · 返回考试中心</a>
+  </header>
+  <main class="shell exam-layout">
+    <header class="quiz-header">
+      <h1>CCNA <span lang="zh">考试题</span></h1>
+      <p>158 questions · 8 groups · No timer</p>
+    </header>
+    <div class="quiz-grid">
+      <aside>
+        <label for="group">Practice group · 练习组</label>
+        <select id="group"></select>
+        <p id="carry"></p>
+        <p class="muted">Progress is saved in this browser.</p>
+        <button id="mistakes" type="button" hidden>Review mistakes</button>
+      </aside>
+      <section class="quiz-panel" aria-label="Practice">
+        <nav id="map" aria-label="Question map"></nav>
+        <div id="stage" tabindex="-1"><p role="status">Loading CCNA questions…</p></div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>
