@@ -73,18 +73,40 @@ function addImages(parent, paths = [], label = 'Question exhibit') {
 
 function initialize(bank) {
   const questions = new Map(bank.flat().map(q => [q.number, q]));
-  const fresh = () => ({group: 0, attempt: null, results: {}, pending: [], last: {}});
+  const fresh = (history = {}) => ({group: 0, attempt: null, results: {}, pending: [], last: {}, history});
+  function count(history, number, right) {
+    const tally = history[number] ||= {correct: 0, incorrect: 0};
+    tally[right ? 'correct' : 'incorrect']++;
+  }
+  function readLegacyHistory(saved) {
+    const history = {};
+    for (const attempt of [...Object.values(saved.results), saved.attempt]) {
+      for (const [number, response] of Object.entries(attempt?.responses ?? {})) {
+        if (questions.has(Number(number)) && typeof response?.right === 'boolean') {
+          count(history, number, response.right);
+        }
+      }
+    }
+    for (const number of saved.pending) {
+      if (questions.has(number) && !history[number]?.incorrect) count(history, number, false);
+    }
+    return history;
+  }
   let state = fresh();
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey));
     if (saved && bank[saved.group] && saved.results && saved.last && Array.isArray(saved.pending)) {
       state = saved;
+      state.history ??= readLegacyHistory(saved);
     }
   } catch {
     // Corrupt or unavailable storage starts a new session.
   }
   let reviewIndex = null;
   let mistakeResult = null;
+  let collectionOpen = false;
+  let collectionQuestion = null;
+  const collected = () => [...questions.values()].filter(q => state.history[q.number]?.incorrect > 0);
 
   function save() {
     try {
@@ -103,14 +125,15 @@ function initialize(bank) {
     return {number, variant, order: changedOrder(q.sets[variant].map((_, i) => i), previous?.order)};
   }
 
-  function start(practiceOnly = false) {
+  function start(practiceOnly = false, reviewNumbers = state.pending) {
     const native = practiceOnly ? [] : bank[state.group].map(q => q.number);
     const prior = state.last[state.group];
     const newOrder = changedOrder(native, prior?.native);
-    const review = [...new Set(state.pending)].filter(n => questions.has(n) && !native.includes(n));
+    const review = [...new Set(reviewNumbers)].filter(n => questions.has(n) && !native.includes(n));
     const queue = [...newOrder, ...shuffled(review)].map(number => attemptEntry(number, prior?.layout[number]));
     if (!queue.length) return;
     state.attempt = {native: native.length, queue, responses: {}, draft: {}, position: 0, practiceOnly};
+    collectionOpen = false;
     mistakeResult = null;
     if (!practiceOnly) {
       state.last[state.group] = {native: newOrder, layout: Object.fromEntries(queue.map(entry => [entry.number, entry]))};
@@ -132,12 +155,18 @@ function initialize(bank) {
     render(true);
   }
 
-  function submit(answer) {
+  function submit(answer, expectedAttempt, expectedEntry) {
     const a = state.attempt;
+    if (a !== expectedAttempt || a.queue[a.position] !== expectedEntry) return;
     const {queue, position} = a;
     const entry = queue[position];
     const q = questions.get(entry.number);
     const right = correct(q, entry, answer);
+    const previous = a.responses[entry.number]?.answer;
+    const sameAnswer = previous?.length === answer.length && (q.pairs
+      ? previous.every((value, index) => value === answer[index])
+      : previous.every(value => answer.includes(value)));
+    if (!sameAnswer) count(state.history, entry.number, right);
     a.responses[entry.number] = {answer, right};
     delete a.draft[entry.number];
     state.pending = state.pending.filter(n => n !== entry.number);
@@ -267,11 +296,11 @@ function initialize(bank) {
         input.checked = draft.includes(index);
         input.addEventListener('change', () => {
           if (q.count === 1) {
-            submit([index]);
+            submit([index], a, entry);
             return;
           }
           if (input.checked) draft.push(index);
-          else draft.splice(draft.indexOf(index), 1);
+          else if (draft.includes(index)) draft.splice(draft.indexOf(index), 1);
           changed();
         });
         const letter = el('span', String.fromCharCode(65 + position), 'letter');
@@ -286,13 +315,18 @@ function initialize(bank) {
     const previous = button('Previous question', () => go(a.position - 1));
     previous.disabled = a.position === 0;
     actions.append(previous);
-    if (q.pairs || q.count > 1) actions.append(submitButton);
+    if (q.pairs || q.count > 1 || a.responses[q.number]) actions.append(submitButton);
+    if (a.editing) actions.append(button('Cancel change', () => {
+      state.attempt = null;
+      save();
+      render(true);
+    }));
     actions.append(el('span', `${totals.length} / ${a.queue.length} answered`, 'muted'));
     if (a.position < a.queue.length - 1) actions.append(button('Next question', () => go(a.position + 1)));
     form.append(actions);
     form.addEventListener('submit', event => {
       event.preventDefault();
-      if (ready()) submit([...draft]);
+      if (ready()) submit([...draft], a, entry);
     });
     stage.append(form);
     a.queue.forEach((item, index) => {
@@ -311,6 +345,7 @@ function initialize(bank) {
       const response = result.responses[entry.number];
       stage.append(el('p', `Original question ${q.number} · ${response.right ? 'Correct' : 'Incorrect'}`,
         response.right ? 'correct' : 'incorrect'), el('h2', q.stem, 'question-stem'));
+      if (state.history[q.number]) stage.append(tallyLine(q.number));
       addImages(stage, q.images);
       if (q.pairs) {
         q.pairs.forEach(([prompt, key], index) => {
@@ -329,6 +364,14 @@ function initialize(bank) {
       if (q.explanation) stage.append(el('p', q.explanation, 'answer-key'));
       const actions = el('div', undefined, 'quiz-actions');
       actions.append(button('Back to results', () => showReview(null), 'primary'));
+      actions.append(button('Change answer', () => {
+        state.attempt = {
+          ...result, responses: {...result.responses}, position: reviewIndex, draft: {}, editing: true,
+        };
+        reviewIndex = null;
+        save();
+        render(true);
+      }));
       if (reviewIndex > 0) actions.append(button('Previous question', () => showReview(reviewIndex - 1)));
       if (reviewIndex < result.queue.length - 1) actions.append(button('Next question', () => showReview(reviewIndex + 1)));
       stage.append(actions);
@@ -345,7 +388,14 @@ function initialize(bank) {
     }
     const items = el('div', undefined, 'summary-list');
     result.queue.forEach(({number}, index) => {
-      items.append(button(`Q${number} · ${result.responses[number].right ? 'Correct' : 'Review'}`, () => showReview(index)));
+      const right = result.responses[number].right;
+      const title = `Q${number} · ${right ? 'Correct' : 'Incorrect'}`;
+      const open = () => showReview(index);
+      const cls = right ? 'result-correct' : 'result-incorrect';
+      items.append(button(title, open, cls));
+      const dot = button(String(index + 1), open, `dot ${cls}`);
+      dot.setAttribute('aria-label', title);
+      map.append(dot);
     });
     const actions = el('div', undefined, 'quiz-actions');
     if (!result.practiceOnly && state.group < bank.length - 1) actions.append(button('Start next group', () => {
@@ -356,7 +406,10 @@ function initialize(bank) {
       mistakeResult = null;
       render(true);
     }));
-    else actions.append(button('Retry this group', () => start()));
+    else {
+      actions.append(button('Retry this group', () => start()));
+      if (state.group === bank.length - 1) actions.append(button('Open mistake collection', openCollection, 'primary'));
+    }
     stage.append(items, actions);
   }
 
@@ -365,21 +418,77 @@ function initialize(bank) {
     render(true);
   }
 
+  function openCollection() {
+    collectionOpen = true;
+    collectionQuestion = null;
+    render(true);
+  }
+
+  function renderCollection() {
+    const questionsWithMistakes = collected();
+    const actions = el('div', undefined, 'quiz-actions');
+    actions.append(button('Back to unit', () => {
+      collectionOpen = false;
+      render(true);
+    }));
+    if (collectionQuestion) {
+      const q = questions.get(collectionQuestion);
+      actions.append(button('Back to mistake list', openCollection));
+      stage.append(el('h2', `Original question ${q.number}`), el('p', q.stem, 'question-stem'));
+      addImages(stage, q.images);
+      stage.append(tallyLine(q.number));
+      if (!state.attempt) actions.append(button('Practice this question', () => start(true, [q.number]), 'primary'));
+    } else {
+      stage.append(el('h2', 'Mistake collection · 错题集'),
+        el('p', `${questionsWithMistakes.length} questions missed at least once. Totals include previous attempts.`));
+      if (!state.attempt && questionsWithMistakes.length) actions.append(button('Practice all missed questions',
+        () => start(true, questionsWithMistakes.map(q => q.number)), 'primary'));
+      const list = el('ul', undefined, 'collection-list');
+      for (const q of questionsWithMistakes) {
+        const item = el('li', undefined, 'collection-entry');
+        item.append(button(`Q${q.number}`, () => {
+          collectionQuestion = q.number;
+          render(true);
+        }), el('p', q.stem), tallyLine(q.number));
+        list.append(item);
+      }
+      stage.append(list);
+    }
+    stage.append(actions);
+  }
+
+  function tallyLine(number) {
+    const {correct, incorrect} = state.history[number];
+    const line = el('p', undefined, 'history-counts');
+    line.append(el('b', `Correct: ${correct}`, 'correct'), el('b', `Incorrect: ${incorrect}`, 'incorrect'));
+    return line;
+  }
+
   function render(focus = false) {
     groupControl.value = String(state.group);
-    $('#unit-title').textContent = `Unit ${state.group + 1}`;
+    $('#unit-title').textContent = collectionOpen ? 'Mistake collection' : `Unit ${state.group + 1}`;
     $('#subtitle').textContent = state.attempt
       ? 'Choose an option to save your answer. Use the question map to go to any question.'
       : 'Choose a unit from the unit list.';
     for (const [index, tab] of unitButtons.entries()) {
-      if (state.group === index) tab.setAttribute('aria-current', 'step');
+      if (!collectionOpen && state.group === index) tab.setAttribute('aria-current', 'step');
       else tab.removeAttribute('aria-current');
     }
     mistakes.hidden = !state.pending.length || Boolean(state.attempt);
+    if (collectionOpen) $('#collection').setAttribute('aria-current', 'step');
+    else $('#collection').removeAttribute('aria-current');
     $('#carry').textContent = String(state.pending.length);
+    const result = mistakeResult || state.results[state.group];
+    const answers = state.attempt ? Object.values(state.attempt.responses)
+      : (result ? (result.practiceOnly ? result.queue : result.queue.slice(0, result.native))
+        .map(({number}) => result.responses[number]) : []);
+    const right = answers.filter(answer => answer.right).length;
+    $('#right-count').textContent = String(right);
+    $('#wrong-count').textContent = String(answers.length - right);
     map.replaceChildren();
     stage.replaceChildren();
-    if (state.attempt) renderQuestion();
+    if (collectionOpen) renderCollection();
+    else if (state.attempt) renderQuestion();
     else if (mistakeResult || state.results[state.group]) renderResult(mistakeResult || state.results[state.group]);
     else stage.append(el('h2', 'Start this unit'),
       el('p', `${bank[state.group].length} new questions. Earlier mistakes follow at the end of the unit.`),
@@ -388,13 +497,20 @@ function initialize(bank) {
   }
 
   function switchUnit(next) {
-    if (next === state.group) return;
+    if (next === state.group) {
+      if (collectionOpen) {
+        collectionOpen = false;
+        render(true);
+      }
+      return;
+    }
     if (state.attempt && !window.confirm('Leave this attempt? Mistakes already submitted stay in the review queue.')) {
       groupControl.value = String(state.group);
       return;
     }
     state.group = next;
     state.attempt = null;
+    collectionOpen = false;
     reviewIndex = null;
     mistakeResult = null;
     save();
@@ -414,13 +530,15 @@ function initialize(bank) {
   });
   groupControl.addEventListener('change', () => switchUnit(Number(groupControl.value)));
   $('#reset').addEventListener('click', () => {
-    if (!window.confirm('Reset CCNA progress and mistakes?')) return;
-    state = fresh();
+    if (!window.confirm('Reset the current progress and review queue? Historical correct and incorrect counts will stay.')) return;
+    state = fresh(state.history);
     reviewIndex = null;
     mistakeResult = null;
+    collectionOpen = false;
     save();
     render(true);
   });
   mistakes.addEventListener('click', () => start(true));
+  $('#collection').addEventListener('click', openCollection);
   render();
 }

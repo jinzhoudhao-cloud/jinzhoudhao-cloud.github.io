@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#7662de">
   <title>CCNA 考试题 | Study Studio</title>
   <link rel="icon" href="../../favicon.svg">
-  <link rel="stylesheet" href="practice.css?v=studio">
-  <script type="module" src="practice.js?v=studio"></script>
+  <link rel="stylesheet" href="practice.css?v=review-history">
+  <script type="module" src="practice.js?v=review-history"></script>
 </head>
 <body>
   <div class="app">
@@ -16,6 +16,7 @@
       <div class="nav-label">UNITS</div>
       <label class="mobile-units" for="group"><span class="sr-only">Choose unit</span><select id="group"></select></label>
       <nav id="units" aria-label="Practice units"></nav>
+      <button id="collection" class="unit collection-link" type="button">Mistake collection · 错题集</button>
       <div class="tools">
         <button id="mistakes" type="button" hidden>Review mistakes</button>
         <button id="reset" type="button">Reset progress</button>
@@ -32,6 +33,11 @@
           <div id="stage" tabindex="-1"><p role="status">Loading CCNA questions…</p></div>
         </section>
         <div class="rail">
+          <section class="card results-rail" aria-label="Answer counts">
+            <h2>Answer counts · 答题统计</h2>
+            <p class="correct">Correct · 对题 <strong id="right-count">0</strong></p>
+            <p class="incorrect">Incorrect · 错题 <strong id="wrong-count">0</strong></p>
+          </section>
           <section class="card">
             <h2>Question map</h2>
             <nav id="map" aria-label="Question map"></nav>
