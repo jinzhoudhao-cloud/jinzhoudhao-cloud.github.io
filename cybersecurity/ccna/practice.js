@@ -4,6 +4,11 @@ const stage = $('#stage');
 const map = $('#map');
 const groupControl = $('#group');
 const mistakes = $('#mistakes');
+const palettes = [
+  ['#fff4ed', '#f0dacb', '#a96743'], ['#eff6ff', '#d5e3f7', '#4771a1'],
+  ['#f3f0ff', '#e0d8f7', '#7658a1'], ['#edf8f3', '#d3eadf', '#467c6c'],
+  ['#fff5f4', '#f1dad8', '#a94d52'], ['#fff9e9', '#eee2bf', '#816a38'],
+];
 const words = {
   'default gateway': '默认网关', 'link-local': '链路本地', 'subnet mask': '子网掩码',
   subnet: '子网', 'routing table': '路由表', prefix: '前缀', 'data link layer': '数据链路层',
@@ -85,7 +90,7 @@ function initialize(bank) {
     try {
       localStorage.setItem(storageKey, JSON.stringify(state));
     } catch {
-      document.querySelector('aside .muted').textContent = 'Browser storage is unavailable. This session cannot be restored after you close the page.';
+      $('.storage-note').textContent = 'Browser storage is unavailable. This session cannot be restored after you close the page.';
     }
   }
 
@@ -153,7 +158,7 @@ function initialize(bank) {
   }
 
   function termsFor(question, entry) {
-    const options = question.sets?.[entry.variant]?.map(option => option.text) || question.pairs.flat();
+    const options = entryTexts(question, entry);
     const corpus = [question.stem, ...options].join(' ').toLowerCase();
     const matches = Object.entries(words).filter(([term]) => new RegExp(`\\b${term}\\b`).test(corpus));
     if (!matches.length) return null;
@@ -165,6 +170,31 @@ function initialize(bank) {
     return glossary;
   }
 
+  function entryTexts(question, entry) {
+    if (question.pairs) return [...question.pairs.map(([prompt]) => prompt), ...entry.order];
+    return entry.order.map(index => question.sets[entry.variant][index].text);
+  }
+
+  function addTranslation(parent, question, entry) {
+    const panel = el('div', undefined, 'translation');
+    panel.hidden = true;
+    const glossary = termsFor(question, entry);
+    if (glossary) {
+      glossary.open = true;
+      panel.append(glossary);
+    } else {
+      panel.append(el('p', '本题没有收录的术语。'));
+    }
+    const control = button('Chinese glossary', () => {
+      panel.hidden = !panel.hidden;
+      control.textContent = panel.hidden ? 'Chinese glossary' : 'Hide glossary';
+      control.setAttribute('aria-expanded', String(!panel.hidden));
+    }, 'translate');
+    control.setAttribute('aria-expanded', 'false');
+    parent.append(control);
+    return panel;
+  }
+
   function renderQuestion() {
     const a = state.attempt;
     const entry = a.queue[a.position];
@@ -174,14 +204,21 @@ function initialize(bank) {
     const top = el('div', undefined, 'question-top');
     const totals = Object.values(a.responses);
     const right = totals.filter(answer => answer.right).length;
-    top.append(el('span', `Original question ${q.number} · ${a.position + 1} / ${a.queue.length}`),
-      el('span', `Correct ${right} · Incorrect ${totals.length - right}`, 'muted'));
-    stage.append(top);
+    const tools = el('div', undefined, 'question-tools');
+    tools.append(el('b', `Correct: ${right}`, 'correct'), el('b', `Incorrect: ${totals.length - right}`, 'incorrect'));
+    const translation = addTranslation(tools, q, entry);
+    top.append(el('span', `QUESTION ${String(a.position + 1).padStart(2, '0')} / ${a.queue.length}`, 'badge'), tools);
+    const progress = el('div', undefined, 'progress');
+    const fill = el('i');
+    fill.style.width = `${totals.length * 100 / a.queue.length}%`;
+    progress.setAttribute('aria-hidden', 'true');
+    progress.append(fill);
+    stage.append(top, progress);
     if (a.position >= a.native) stage.append(el('p', 'Carry-over review', 'muted'));
+    stage.append(el('p', `Original question ${q.number}`, 'source-number'));
     stage.append(el('h2', q.stem, 'question-stem'));
     addImages(stage, q.images);
-    const glossary = termsFor(q, entry);
-    if (glossary) stage.append(glossary);
+    stage.append(translation);
 
     const form = el('form');
     const actions = el('div', undefined, 'quiz-actions');
@@ -217,9 +254,13 @@ function initialize(bank) {
       });
     } else {
       if (q.count > 1) form.append(el('p', `Select ${q.count} answers.`));
-      for (const index of entry.order) {
+      for (const [position, index] of entry.order.entries()) {
         const option = q.sets[entry.variant][index];
         const label = el('label', undefined, 'quiz-option');
+        const [tint, edge, tone] = palettes[(q.number + position) % palettes.length];
+        label.style.setProperty('--tint', tint);
+        label.style.setProperty('--edge', edge);
+        label.style.setProperty('--tone', tone);
         const input = el('input');
         input.type = q.count === 1 ? 'radio' : 'checkbox';
         input.name = 'selection';
@@ -233,16 +274,21 @@ function initialize(bank) {
           else draft.splice(draft.indexOf(index), 1);
           changed();
         });
-        const body = el('span', option.text);
+        const letter = el('span', String.fromCharCode(65 + position), 'letter');
+        letter.setAttribute('aria-hidden', 'true');
+        const body = el('span', option.text, 'option-text');
         addImages(body, option.images, 'Answer option image');
-        label.append(input, body);
+        label.append(input, letter, body);
         form.append(label);
       }
     }
     submitButton.disabled = !ready();
-    actions.append(submitButton);
-    if (a.position > 0) actions.append(button('Previous', () => go(a.position - 1)));
-    if (a.position < a.queue.length - 1) actions.append(button('Next', () => go(a.position + 1)));
+    const previous = button('Previous question', () => go(a.position - 1));
+    previous.disabled = a.position === 0;
+    actions.append(previous);
+    if (q.pairs || q.count > 1) actions.append(submitButton);
+    actions.append(el('span', `${totals.length} / ${a.queue.length} answered`, 'muted'));
+    if (a.position < a.queue.length - 1) actions.append(button('Next question', () => go(a.position + 1)));
     form.append(actions);
     form.addEventListener('submit', event => {
       event.preventDefault();
@@ -250,7 +296,7 @@ function initialize(bank) {
     });
     stage.append(form);
     a.queue.forEach((item, index) => {
-      const jump = button(String(index + 1), () => go(index));
+      const jump = button(String(index + 1), () => go(index), 'dot');
       jump.setAttribute('aria-label', `Go to question ${index + 1}, original number ${item.number}`);
       if (index === a.position) jump.setAttribute('aria-current', 'step');
       jump.dataset.answered = Boolean(a.responses[item.number]);
@@ -321,31 +367,55 @@ function initialize(bank) {
 
   function render(focus = false) {
     groupControl.value = String(state.group);
+    $('#unit-title').textContent = `Unit ${state.group + 1}`;
+    $('#subtitle').textContent = state.attempt
+      ? 'Choose an option to save your answer. Use the question map to go to any question.'
+      : 'Choose a unit from the unit list.';
+    for (const [index, tab] of unitButtons.entries()) {
+      if (state.group === index) tab.setAttribute('aria-current', 'step');
+      else tab.removeAttribute('aria-current');
+    }
     mistakes.hidden = !state.pending.length || Boolean(state.attempt);
-    $('#carry').textContent = `${state.pending.length} unresolved review questions`;
+    $('#carry').textContent = String(state.pending.length);
     map.replaceChildren();
     stage.replaceChildren();
     if (state.attempt) renderQuestion();
     else if (mistakeResult || state.results[state.group]) renderResult(mistakeResult || state.results[state.group]);
-    else stage.append(el('h2', `Group ${state.group + 1}`),
-      el('p', `${bank[state.group].length} new questions. Earlier mistakes follow at the end of the group.`),
-      button('Start group', () => start(), 'primary'));
+    else stage.append(el('h2', 'Start this unit'),
+      el('p', `${bank[state.group].length} new questions. Earlier mistakes follow at the end of the unit.`),
+      button('Start unit', () => start(), 'primary'));
     if (focus) stage.focus({preventScroll: true});
   }
 
-  bank.forEach((group, index) => {
-    const option = el('option', `Group ${index + 1} · ${group.length} questions`);
-    option.value = index;
-    groupControl.append(option);
-  });
-  groupControl.addEventListener('change', () => {
-    const next = Number(groupControl.value);
+  function switchUnit(next) {
+    if (next === state.group) return;
     if (state.attempt && !window.confirm('Leave this attempt? Mistakes already submitted stay in the review queue.')) {
       groupControl.value = String(state.group);
       return;
     }
     state.group = next;
     state.attempt = null;
+    reviewIndex = null;
+    mistakeResult = null;
+    save();
+    render(true);
+  }
+  const unitButtons = bank.map((group, index) => {
+    const option = el('option', `Unit ${index + 1} · ${group.length} questions`);
+    option.value = index;
+    groupControl.append(option);
+    const unit = button(undefined, () => switchUnit(index), 'unit');
+    unit.append(el('span', String(index + 1).padStart(2, '0'), 'num'));
+    const label = el('span');
+    label.append(el('strong', `Unit ${index + 1}`), el('small', `${group.length} questions`));
+    unit.append(label);
+    $('#units').append(unit);
+    return unit;
+  });
+  groupControl.addEventListener('change', () => switchUnit(Number(groupControl.value)));
+  $('#reset').addEventListener('click', () => {
+    if (!window.confirm('Reset CCNA progress and mistakes?')) return;
+    state = fresh();
     reviewIndex = null;
     mistakeResult = null;
     save();

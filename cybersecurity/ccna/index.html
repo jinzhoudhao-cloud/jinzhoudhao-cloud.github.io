@@ -2,37 +2,49 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#07090d">
-  <title>CCNA 考试题 | Jinzhou</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#7662de">
+  <title>CCNA 考试题 | Study Studio</title>
   <link rel="icon" href="../../favicon.svg">
-  <link rel="stylesheet" href="../../library.css">
-  <link rel="stylesheet" href="practice.css">
-  <script type="module" src="practice.js"></script>
+  <link rel="stylesheet" href="practice.css?v=studio">
+  <script type="module" src="practice.js?v=studio"></script>
 </head>
 <body>
-  <header class="site-header">
-    <a class="brand" href="../"><span class="brand-star" aria-hidden="true">✳</span><span><b>JINZHOU</b><small>ONLINE RESOURCE LIBRARY</small></span></a>
-    <a class="exam-back" href="../">All exams · 返回考试中心</a>
-  </header>
-  <main class="shell exam-layout">
-    <header class="quiz-header">
-      <h1>CCNA <span lang="zh">考试题</span></h1>
-      <p>158 questions · 8 groups · No timer</p>
-    </header>
-    <div class="quiz-grid">
-      <aside>
-        <label for="group">Practice group · 练习组</label>
-        <select id="group"></select>
-        <p id="carry"></p>
-        <p class="muted">Progress is saved in this browser.</p>
+  <div class="app">
+    <aside class="sidebar" aria-label="Units">
+      <div class="brand"><span class="logo" aria-hidden="true">c.</span><span><b>Study Studio</b><small>CYBERSECURITY</small></span></div>
+      <div class="nav-label">UNITS</div>
+      <label class="mobile-units" for="group"><span class="sr-only">Choose unit</span><select id="group"></select></label>
+      <nav id="units" aria-label="Practice units"></nav>
+      <div class="tools">
         <button id="mistakes" type="button" hidden>Review mistakes</button>
-      </aside>
-      <section class="quiz-panel" aria-label="Practice">
-        <nav id="map" aria-label="Question map"></nav>
-        <div id="stage" tabindex="-1"><p role="status">Loading CCNA questions…</p></div>
-      </section>
-    </div>
-  </main>
+        <button id="reset" type="button">Reset progress</button>
+      </div>
+      <p class="storage-note">Progress is saved in this browser.</p>
+    </aside>
+    <main>
+      <div class="topbar"><a class="back-link" href="../">Back to Library</a><span class="pill">No timer</span></div>
+      <div class="bank-name">CCNA 考试题</div>
+      <h1 id="unit-title">CCNA Course Exam Questions</h1>
+      <p id="subtitle" class="subtitle">158 questions · 8 units</p>
+      <div class="workspace">
+        <section class="card quiz-panel" aria-label="Practice">
+          <div id="stage" tabindex="-1"><p role="status">Loading CCNA questions…</p></div>
+        </section>
+        <div class="rail">
+          <section class="card">
+            <h2>Question map</h2>
+            <nav id="map" aria-label="Question map"></nav>
+            <p class="legend">● Current　 · Answered</p>
+          </section>
+          <section class="card">
+            <h2>Carry-over review</h2>
+            <div id="carry" class="review-count">0</div>
+            <p>Missed questions appear after the new questions in the next unit. Answer them correctly to remove them from the review queue.</p>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
 </body>
 </html>
